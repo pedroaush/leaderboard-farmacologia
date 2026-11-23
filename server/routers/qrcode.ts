@@ -128,7 +128,7 @@ export const qrcodeRouter = router({
       // weekNumber = número de sessões já criadas para esta turma + 1 (máx 17)
       // Cada novo QR Code gerado pelo professor avança automaticamente uma semana
       // Semana do semestre pela DATA da aula (Semana 1 = SEMESTRE_INICIO, padrão 18/08/2026)
-      const inicioSemestre = Date.parse(`${process.env.SEMESTRE_INICIO || "2026-08-18"}T00:00:00-03:00`);
+      const inicioSemestre = Date.parse(`${process.env.PRESENCA_SEMANA1 || "2026-08-17"}T00:00:00-03:00`);
       const nextWeekNumber = Math.max(1, Math.min(30, Math.floor((Date.now() - inicioSemestre) / (7 * 86400000)) + 1));
 
       // Generate initial rotating token

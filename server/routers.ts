@@ -4111,7 +4111,7 @@ if (!SUPER_ADMIN_SECRET) {
         const isWithinRange = distance <= MAX_DISTANCE_METERS;
 
         // Calculate current week (based on semester start)
-        const semesterStart = new Date(`${process.env.SEMESTRE_INICIO || "2026-08-18"}T00:00:00-03:00`); // Semana 1 do cronograma 2026.2
+        const semesterStart = new Date(`${process.env.PRESENCA_SEMANA1 || "2026-08-17"}T00:00:00-03:00`); // Semana 1 do cronograma 2026.2
         const weeksSinceStart = Math.floor((brasiliaTime.getTime() - semesterStart.getTime()) / (7 * 24 * 60 * 60 * 1000));
         const currentWeek = Math.max(1, weeksSinceStart + 1);
 

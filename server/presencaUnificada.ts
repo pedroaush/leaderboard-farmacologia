@@ -16,7 +16,7 @@
 import { getRawDb } from "./db";
 
 const DIA = 86_400_000;
-const INICIO = Date.parse(`${process.env.SEMESTRE_INICIO || "2026-08-18"}T00:00:00-03:00`);
+const INICIO = Date.parse(`${process.env.PRESENCA_SEMANA1 || "2026-08-17"}T00:00:00-03:00`);
 
 /** "2026-11-17" no horário de Brasília */
 export const dataSP = (d: Date | string | number) => new Date(d).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
