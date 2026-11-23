@@ -4124,12 +4124,9 @@ if (!SUPER_ADMIN_SECRET) {
           memberId: account.memberId,
           week: currentWeek,
           classDate,
-          latitude: input.latitude.toString(),
-          longitude: input.longitude.toString(),
+          // LGPD: sem coordenadas, IP ou navegador — só a distância
           distanceMeters: distance.toFixed(2),
           status: isWithinRange ? "valid" : "invalid",
-          ipAddress: ctx.req.ip || ctx.req.headers["x-forwarded-for"]?.toString() || "unknown",
-          userAgent: ctx.req.headers["user-agent"] || "unknown",
         });
 
         if (result.alreadyCheckedIn) {

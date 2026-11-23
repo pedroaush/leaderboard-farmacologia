@@ -155,6 +155,7 @@ export default function AttendanceCheckIn() {
         token: tkn,
         latitude: coords?.latitude,
         longitude: coords?.longitude,
+        studentSessionToken: sessionToken ?? undefined,
       });
     } catch (error: any) {
       if (error?.message && !checkInMutation.isError) {
@@ -669,6 +670,12 @@ export default function AttendanceCheckIn() {
                 <strong style={{ color: ORANGE }}>Como funciona:</strong> O professor projeta um QR Code na TV da sala.
                 Escaneie com a câmera ou insira os dados manualmente. A presença é registrada automaticamente.
               </p>
+              <p className="text-xs mt-2" style={{ color: "rgba(255,255,255,0.5)" }}>
+                <strong style={{ color: ORANGE }}>Seus dados (LGPD):</strong> a localização é usada só no momento do registro, para calcular
+                a distância até a sala; as coordenadas não são guardadas. A câmera serve apenas para ler o QR Code — nenhuma imagem é enviada.
+                Registramos seu nome, data, hora e a distância, para o controle de frequência da disciplina (LGPD, arts. 7º, III e 23).
+                Dúvidas: fale com o professor.
+              </p>
               <p className="text-xs mt-2 flex items-center gap-1.5" style={{ color: "rgba(255,255,255,0.4)" }}>
                 <MapPin size={12} style={{ color: ORANGE }} />
                 <span>Sua localização GPS será verificada para confirmar que você está na sala de aula.</span>
@@ -738,6 +745,7 @@ export default function AttendanceCheckIn() {
                     reason: gpsStatus === "error" ? "gps_failed" : "gps_out_of_range",
                     latitude: gpsCoords?.latitude,
                     longitude: gpsCoords?.longitude,
+                    studentSessionToken: sessionToken ?? undefined,
                   });
                 }}
                 disabled={requestManualMutation.isPending}

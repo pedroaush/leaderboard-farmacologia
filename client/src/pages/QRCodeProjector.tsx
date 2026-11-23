@@ -61,7 +61,7 @@ export default function QRCodeProjector() {
 
   // Get existing sessions
   const { data: sessions, refetch: refetchSessions } = trpc.qrcode.getSessionsByClass.useQuery(
-    { classId: selectedClassId },
+    { classId: selectedClassId, sessionToken: teacherToken ?? undefined },
     { enabled: !!teacherToken }
   );
 
@@ -76,7 +76,7 @@ export default function QRCodeProjector() {
 
   // Get recent check-ins for visual feedback
   const { data: recentCheckInsData } = trpc.qrcode.getRecentCheckIns.useQuery(
-    { sessionId: activeSessionDbId || 0, limit: 5 },
+    { sessionId: activeSessionDbId || 0, limit: 5, sessionToken: teacherToken ?? undefined },
     {
       enabled: !!activeSessionDbId,
       refetchInterval: 3000, // Poll every 3 seconds for faster feedback

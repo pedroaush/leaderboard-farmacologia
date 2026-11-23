@@ -68,6 +68,22 @@ function generateRotatingToken(sessionId: number, rotationCount: number): {
 /**
  * Validate a token against the session's current token
  */
+/** Conta do aluno logado (studentAccounts) a partir do token da sessão dele. */
+async function contaDoAlunoLogado(token?: string): Promise<any | null> {
+  if (!token) return null;
+  const dbm: any = await import("../db");
+  return (await dbm.getStudentAccountBySessionToken(token).catch(() => null)) || null;
+}
+/** Professor logado, ou monitor (conta de aluno do tipo monitor). */
+async function professorOuMonitor(token?: string): Promise<boolean> {
+  if (!token) return false;
+  const dbm: any = await import("../db");
+  const prof = await dbm.getTeacherAccountBySessionToken(token).catch(() => null);
+  if (prof) return true;
+  const conta = await dbm.getStudentAccountBySessionToken(token).catch(() => null);
+  return conta?.accountType === "monitor";
+}
+
 function isTokenValid(
   sessionToken: string | null,
   providedToken: string,
@@ -302,10 +318,14 @@ export const qrcodeRouter = router({
         .where(eq(qrCodeSessions.classId, input.classId))
         .orderBy(desc(qrCodeSessions.createdAt));
 
+      // Segurança: o código do QR em vigor só vai para o professor logado
+      const dbm: any = await import("../db");
+      const professor = input.sessionToken ? await dbm.getTeacherAccountBySessionToken(input.sessionToken).catch(() => null) : null;
       return sessions.map((session) => ({
         ...session,
         qrCodeData: session.qrCodeData ? JSON.parse(session.qrCodeData) : null,
         tokenExpiresAt: session.tokenExpiresAt?.toISOString() || null,
+        ...(professor ? {} : { currentToken: null, qrCodeData: null }),
       }));
     }),
 
@@ -357,13 +377,19 @@ export const qrcodeRouter = router({
         memberId: z.number(),
         classId: z.number(),
         token: z.string().min(1), // Token rotativo obrigatório
-        latitude: z.number().optional(),  // GPS do aluno
-        longitude: z.number().optional(), // GPS do aluno
+        latitude: z.number().optional(),  // GPS do aluno (usado só para calcular a distância; não é gravado)
+        longitude: z.number().optional(), // GPS do aluno (usado só para calcular a distância; não é gravado)
+        studentSessionToken: z.string().optional(),
       })
     )
     .mutation(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new Error("Database not available");
+
+      // Segurança: a presença é sempre do aluno LOGADO, nunca de um número enviado pelo celular
+      const contaAluno = await contaDoAlunoLogado(input.studentSessionToken);
+      if (!contaAluno?.memberId) throw new Error("Entre com sua conta de aluno para registrar a presença.");
+      input.memberId = contaAluno.memberId;
 
       // Verificar se a sessão existe e está ativa
       const session = await db
@@ -472,8 +498,8 @@ export const qrcodeRouter = router({
           memberId: input.memberId,
           classId: input.classId,
           isValid: true,
-          latitude: input.latitude != null ? String(input.latitude) : null,
-          longitude: input.longitude != null ? String(input.longitude) : null,
+          latitude: null,  // LGPD: coordenadas exatas não são guardadas,
+          longitude: null, // só a distância até a sala (distanceMeters)
           distanceMeters: distanceFromClass != null ? String(Math.round(distanceFromClass * 100) / 100) : null,
           geoStatus,
         })
@@ -863,10 +889,12 @@ export const qrcodeRouter = router({
     .input(z.object({
       sessionId: z.number(),
       limit: z.number().min(1).max(20).default(5),
+      sessionToken: z.string().optional(),
     }))
     .query(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new Error("Database not available");
+      if (!(await professorOuMonitor(input.sessionToken))) return { count: 0, recent: [] as { id: number; memberId: number; name: string; checkedInAt: Date | null }[] };
 
       // Get total count for change detection
       const allRecords = await db
@@ -919,11 +947,15 @@ export const qrcodeRouter = router({
         latitude: z.number().optional(),
         longitude: z.number().optional(),
         distanceMeters: z.number().optional(),
+        studentSessionToken: z.string().optional(),
       })
     )
     .mutation(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new Error("Database not available");
+      const contaAluno = await contaDoAlunoLogado(input.studentSessionToken);
+      if (!contaAluno?.memberId) throw new Error("Entre com sua conta de aluno para pedir a presença.");
+      input.memberId = contaAluno.memberId;
       const memberRows = await db.select({ name: members.name }).from(members).where(eq(members.id, input.memberId)).limit(1);
       const memberName = memberRows[0]?.name || "Aluno";
       // Verificar se ja existe solicitacao para esta sessao e aluno
@@ -948,8 +980,6 @@ export const qrcodeRouter = router({
         memberName,
         reason: input.reason,
         reasonNote: input.reasonNote,
-        latitude: input.latitude !== undefined ? String(input.latitude) : undefined,
-        longitude: input.longitude !== undefined ? String(input.longitude) : undefined,
         distanceMeters: input.distanceMeters !== undefined ? String(input.distanceMeters) : undefined,
         status: "pending",
       });
@@ -960,8 +990,9 @@ export const qrcodeRouter = router({
    * Professor/monitor lista solicitacoes manuais de uma turma
    */
   listManualRequests: publicProcedure
-    .input(z.object({ classId: z.number(), status: z.enum(["pending", "approved", "rejected", "all"]).default("pending") }))
+    .input(z.object({ classId: z.number(), status: z.enum(["pending", "approved", "rejected", "all"]).default("pending"), sessionToken: z.string().optional() }))
     .query(async ({ input }) => {
+      if (!(await professorOuMonitor(input.sessionToken))) throw new Error("Não autorizado");
       const db = await getDb();
       if (!db) throw new Error("Database not available");
       const conditions: any[] = [eq(attendanceManualRequests.classId, input.classId)];
@@ -979,8 +1010,10 @@ export const qrcodeRouter = router({
       action: z.enum(["approve", "reject"]),
       reviewedByName: z.string().default("Professor"),
       reviewNote: z.string().optional(),
+      sessionToken: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
+      if (!(await professorOuMonitor(input.sessionToken))) throw new Error("Não autorizado");
       const db = await getDb();
       if (!db) throw new Error("Database not available");
       const req = await db.select().from(attendanceManualRequests).where(eq(attendanceManualRequests.id, input.requestId)).limit(1);

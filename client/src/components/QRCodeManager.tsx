@@ -39,7 +39,7 @@ export default function QRCodeManager({ classId }: QRCodeManagerProps) {
 
   // Queries e mutations
   const { data: sessions, refetch } = trpc.qrcode.getSessionsByClass.useQuery(
-    { classId },
+    { classId, sessionToken: localStorage.getItem("teacherSessionToken") ?? undefined },
     { enabled: classId > 0 }
   );
 

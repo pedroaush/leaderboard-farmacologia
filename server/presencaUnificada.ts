@@ -6,6 +6,8 @@
  *   • Painel Admin → Frequência, "Minha Presença" do aluno → leem a tabela `attendance`
  * Resultado: o aluno registrava pelo QR Code e a presença não aparecia em lugar nenhum.
  *
+ * Guarda só a distância até a sala (sem coordenadas exatas — LGPD).
+ *
  * Aqui, toda presença do QR Code (inclusive as já gravadas e as aprovadas
  * manualmente) é copiada para `attendance`, uma por aluno por dia, com a semana
  * do semestre calculada pela data (Semana 1 = SEMESTRE_INICIO, padrão 18/08/2026).
@@ -32,7 +34,7 @@ export async function sincronizarPresencas(): Promise<{ copiadas: number }> {
     const raw: any = await getRawDb();
     if (!raw) return { copiadas: 0 };
     const [qr] = await raw.execute(
-      `SELECT r.memberId, r.checkedInAt, r.latitude, r.longitude, r.distanceMeters, r.isValid, sa.id AS contaId
+      `SELECT r.memberId, r.checkedInAt, r.distanceMeters, r.isValid, sa.id AS contaId
          FROM attendanceRecords r
          LEFT JOIN studentAccounts sa ON sa.memberId = r.memberId
         WHERE r.isValid = 1`
@@ -47,9 +49,9 @@ export async function sincronizarPresencas(): Promise<{ copiadas: number }> {
       if (ja.has(chave)) continue;
       ja.add(chave);
       await raw.execute(
-        `INSERT INTO attendance (studentAccountId, memberId, week, classDate, checkedInAt, latitude, longitude, distanceMeters, status, note)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'valid', 'QR Code')`,
-        [Number(r.contaId) || 0, r.memberId, semanaDaData(dia), dia, new Date(r.checkedInAt), r.latitude ?? null, r.longitude ?? null, r.distanceMeters ?? null]
+        `INSERT INTO attendance (studentAccountId, memberId, week, classDate, checkedInAt, distanceMeters, status, note)
+         VALUES (?, ?, ?, ?, ?, ?, 'valid', 'QR Code')`,
+        [Number(r.contaId) || 0, r.memberId, semanaDaData(dia), dia, new Date(r.checkedInAt), r.distanceMeters ?? null]
       );
       copiadas++;
     }
@@ -63,11 +65,35 @@ export async function sincronizarPresencas(): Promise<{ copiadas: number }> {
   }
 }
 
+/**
+ * LGPD (minimização, art. 6º, III): a presença só precisa da DISTÂNCIA até a sala.
+ * Apaga coordenadas exatas, IP e navegador já gravados nas tabelas de presença.
+ */
+export async function apagarDadosDeLocalizacao(): Promise<void> {
+  try {
+    const raw: any = await getRawDb();
+    if (!raw) return;
+    const comandos = [
+      "UPDATE attendanceRecords SET latitude = NULL, longitude = NULL WHERE latitude IS NOT NULL OR longitude IS NOT NULL",
+      "UPDATE attendanceManualRequests SET latitude = NULL, longitude = NULL WHERE latitude IS NOT NULL OR longitude IS NOT NULL",
+      "UPDATE attendance SET latitude = NULL, longitude = NULL, ipAddress = NULL, userAgent = NULL WHERE latitude IS NOT NULL OR longitude IS NOT NULL OR ipAddress IS NOT NULL OR userAgent IS NOT NULL",
+    ];
+    let total = 0;
+    for (const c of comandos) {
+      try { const [r] = await raw.execute(c); total += Number((r as any)?.affectedRows) || 0; }
+      catch (e: any) { console.warn("[Presença/LGPD]", e?.message || e); }
+    }
+    if (total) console.log(`[Presença/LGPD] coordenadas/IP removidos de ${total} registro(s).`);
+  } catch (e: any) {
+    console.warn("[Presença/LGPD] erro:", e?.message || e);
+  }
+}
+
 export function iniciarSincronizacaoPresencas() {
   const g = globalThis as any;
   if (g.__sincPresencas) return;
   g.__sincPresencas = true;
-  setTimeout(() => void sincronizarPresencas(), 20_000);
-  setInterval(() => void sincronizarPresencas(), 10 * 60_000);
+  setTimeout(() => void sincronizarPresencas().then(apagarDadosDeLocalizacao), 20_000);
+  setInterval(() => void sincronizarPresencas().then(apagarDadosDeLocalizacao), 10 * 60_000);
   console.log("[Presença] sincronização QR Code → Frequência ligada");
 }
