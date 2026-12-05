@@ -7,13 +7,54 @@
  */
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, ClipboardCheck, Search, UserCog } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, Search, UserCog, BarChart3, Trophy } from "lucide-react";
 import { useStudentAuth } from "@/pages/StudentLogin";
 import MeuResultadoProva from "@/components/MeuResultadoProva";
 import { trpc } from "@/lib/trpc";
+import MinhaMediaFinal, { TabelaCasosEquipe } from "@/components/MinhaMediaFinal";
 
 const ORANGE = "#F7941D";
 const DARK_BG = "#0A1628";
+
+function Secao({ icone, titulo, children }: { icone: React.ReactNode; titulo: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+        {icone} {titulo}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** Quadro de notas: média final + classificação da liga de Casos Clínicos. */
+function QuadroDeNotas({ studentToken, teacherToken, memberId }: {
+  studentToken?: string | null; teacherToken?: string | null; memberId?: number | null;
+}) {
+  const habilitado = !!studentToken || (!!teacherToken && !!memberId);
+  const { data } = trpc.notaFinal.minhaNota.useQuery(
+    {
+      sessionToken: studentToken || undefined,
+      teacherToken: teacherToken || undefined,
+      memberId: memberId || undefined,
+    },
+    { enabled: habilitado, staleTime: 30_000 }
+  );
+
+  if (!habilitado) return null;
+
+  return (
+    <div className="space-y-6">
+      <Secao icone={<BarChart3 size={16} style={{ color: ORANGE }} />} titulo="Notas e média final">
+        <MinhaMediaFinal studentToken={studentToken} teacherToken={teacherToken} memberId={memberId} />
+      </Secao>
+
+      <Secao icone={<Trophy size={16} style={{ color: ORANGE }} />} titulo="Casos Clínicos — classificação das equipes">
+        <TabelaCasosEquipe classId={data?.classId ?? null} />
+      </Secao>
+    </div>
+  );
+}
 
 function PainelProfessor({ teacherToken }: { teacherToken: string }) {
   const [classId, setClassId] = useState<number | null>(null);
@@ -93,7 +134,12 @@ function PainelProfessor({ teacherToken }: { teacherToken: string }) {
       </div>
 
       {memberId ? (
-        <MeuResultadoProva token={null} teacherToken={teacherToken} memberId={memberId} />
+        <div className="space-y-8">
+          <QuadroDeNotas teacherToken={teacherToken} memberId={memberId} />
+          <Secao icone={<ClipboardCheck size={16} style={{ color: ORANGE }} />} titulo="Provas — respostas e gabarito">
+            <MeuResultadoProva token={null} teacherToken={teacherToken} memberId={memberId} />
+          </Secao>
+        </div>
       ) : (
         <div className="rounded-xl p-6 text-center" style={{ backgroundColor: "#0D1B2A" }}>
           <p className="text-white/60 text-sm">Escolha um aluno acima para ver a prova dele.</p>
@@ -133,7 +179,12 @@ export default function MinhasProvas() {
 
       <div className="container py-6 max-w-4xl">
         {sessionToken ? (
-          <MeuResultadoProva token={sessionToken} />
+          <div className="space-y-8">
+            <QuadroDeNotas studentToken={sessionToken} />
+            <Secao icone={<ClipboardCheck size={16} style={{ color: ORANGE }} />} titulo="Provas — respostas e gabarito">
+              <MeuResultadoProva token={sessionToken} />
+            </Secao>
+          </div>
         ) : profOk?.valid ? (
           <PainelProfessor teacherToken={teacherToken} />
         ) : (

@@ -163,3 +163,57 @@ export function NotaCasosClinicos({ studentToken, teacherToken, memberId }: Prop
     </div>
   );
 }
+
+/** Classificação da liga de Casos Clínicos, com a nota que cada colocação gera. */
+export function TabelaCasosEquipe({ classId }: { classId: number | null | undefined }) {
+  const { data: tabela = [], isLoading } = trpc.casosClinicos.getTabelaClassificacao.useQuery(
+    { classId: classId as number },
+    { enabled: !!classId, staleTime: 60_000 }
+  );
+
+  if (!classId) return null;
+  if (isLoading)
+    return <p className="text-sm text-white/40">Carregando a classificação…</p>;
+  if (!tabela.length)
+    return <p className="text-sm text-white/40">A liga de Casos Clínicos ainda não tem resultados.</p>;
+
+  return (
+    <div className="rounded-lg overflow-x-auto"
+         style={{ backgroundColor: CARD_BG, border: "1px solid rgba(255,255,255,0.1)" }}>
+      <table className="w-full text-sm">
+        <thead>
+          <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
+            {["#", "Equipe", "J", "V", "E", "D", "Pts", "Nota"].map((h, i) => (
+              <th key={h}
+                  className={`px-3 py-2 text-[11px] uppercase tracking-wide text-white/40 ${i === 1 ? "text-left" : "text-center"}`}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {tabela.map((g: any, i: number) => {
+            const nota = Math.max(0, 10 - 0.5 * i);
+            return (
+              <tr key={g.grupoId} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                <td className="px-3 py-2 text-center text-white/40">{i + 1}º</td>
+                <td className="px-3 py-2 text-white/85">{g.nome}</td>
+                <td className="px-3 py-2 text-center text-white/55">{g.jogos}</td>
+                <td className="px-3 py-2 text-center text-white/55">{g.vitorias}</td>
+                <td className="px-3 py-2 text-center text-white/55">{g.empates}</td>
+                <td className="px-3 py-2 text-center text-white/55">{g.derrotas}</td>
+                <td className="px-3 py-2 text-center font-mono text-white/85">{g.pontos}</td>
+                <td className="px-3 py-2 text-center font-mono font-bold" style={{ color: cor(nota) }}>
+                  {nota.toFixed(2)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="px-3 py-2 text-[11px] text-white/35">
+        A nota de Casos Clínicos vem da colocação final: 1º lugar = 10,00 e cai 0,50 a cada posição.
+      </p>
+    </div>
+  );
+}
