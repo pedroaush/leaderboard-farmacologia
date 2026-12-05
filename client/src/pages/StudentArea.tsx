@@ -17,6 +17,7 @@ import {
   Music, VolumeX, Upload, Paperclip, Loader2
 } from "lucide-react";
 import SeminarioAluno from "./SeminarioAluno";
+import MinhaMediaFinal, { NotaCasosClinicos } from "@/components/MinhaMediaFinal";
 
 const DARK_BG = "#0A1628";
 const CARD_BG = "#0D1B2A";
@@ -215,19 +216,7 @@ const tokenSeminario = studentSessionToken || (modoConferencia ? teacherToken : 
     return [];
   }, [scheduleData]);
 
-  // Cálculo de média
-  const [av1, setAv1] = useState("");
-  const [av2, setAv2] = useState("");
-  const [pf, setPf] = useState("");
-
-  const mediaFinal = useMemo(() => {
-    const a1 = parseFloat(av1) || 0;
-    const a2 = parseFloat(av2) || 0;
-    const pfVal = parseFloat(pf) || 0;
-    // Fórmula: (AV1 * 0.3 + AV2 * 0.3 + PF * 0.4)
-    if (!av1 && !av2 && !pf) return null;
-    return (a1 * 0.3 + a2 * 0.3 + pfVal * 0.4);
-  }, [av1, av2, pf]);
+  // A média vem do servidor — ver componente MinhaMediaFinal.
 
         // Aceitar login OAuth (user) OU login de aluno via studentSessionToken OU professor em conferência
   if (!user && !studentSessionToken && !modoConferencia) {
@@ -659,90 +648,11 @@ if (!studentSessionToken && !isEnrolled && !modoConferencia) {
               <BarChart3 size={24} className="hidden sm:block" style={{ color: ORANGE }} />
               <h2 className="text-xl sm:text-2xl font-bold text-white">Cálculo da Média</h2>
             </div>
-            <div
-              className="rounded-lg p-4 sm:p-6 max-w-lg"
-              style={{
-                backgroundColor: CARD_BG,
-                border: "1px solid rgba(255,255,255,0.1)",
-              }}
-            >
-              <p className="text-white/60 text-sm mb-6">
-                Fórmula: <strong className="text-white">Média = AV1 × 0.3 + AV2 × 0.3 + PF × 0.4</strong>
-              </p>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-white/80 mb-1">AV1 (Nota da Prova 1)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="10"
-                    step="0.1"
-                    value={av1}
-                    onChange={(e) => setAv1(e.target.value)}
-                    placeholder="0.0 - 10.0"
-                    className="w-full px-4 py-2.5 rounded-lg text-white"
-                    style={{
-                      backgroundColor: "rgba(255,255,255,0.05)",
-                      border: "1px solid rgba(255,255,255,0.15)",
-                    }}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-white/80 mb-1">AV2 (Nota da Prova 2)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="10"
-                    step="0.1"
-                    value={av2}
-                    onChange={(e) => setAv2(e.target.value)}
-                    placeholder="0.0 - 10.0"
-                    className="w-full px-4 py-2.5 rounded-lg text-white"
-                    style={{
-                      backgroundColor: "rgba(255,255,255,0.05)",
-                      border: "1px solid rgba(255,255,255,0.15)",
-                    }}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-white/80 mb-1">PF (Pontuação Farmacológica)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="10"
-                    step="0.1"
-                    value={pf}
-                    onChange={(e) => setPf(e.target.value)}
-                    placeholder="0.0 - 10.0"
-                    className="w-full px-4 py-2.5 rounded-lg text-white"
-                    style={{
-                      backgroundColor: "rgba(255,255,255,0.05)",
-                      border: "1px solid rgba(255,255,255,0.15)",
-                    }}
-                  />
-                </div>
-              </div>
-
-              {mediaFinal !== null && (
-                <div className="mt-6 p-4 rounded-lg text-center" style={{
-                  backgroundColor: mediaFinal >= 7 ? "rgba(16,185,129,0.15)" : mediaFinal >= 5 ? `${ORANGE}20` : "rgba(255,80,80,0.15)",
-                  border: `1px solid ${mediaFinal >= 7 ? "rgba(16,185,129,0.3)" : mediaFinal >= 5 ? `${ORANGE}50` : "rgba(255,80,80,0.3)"}`,
-                }}>
-                  <p className="text-sm text-white/60 mb-1">Média Final Estimada</p>
-                  <p className="text-4xl font-bold" style={{
-                    color: mediaFinal >= 7 ? "#10B981" : mediaFinal >= 5 ? ORANGE : "#FF6B6B"
-                  }}>
-                    {mediaFinal.toFixed(1)}
-                  </p>
-                  <p className="text-sm mt-1" style={{
-                    color: mediaFinal >= 7 ? "#10B981" : mediaFinal >= 5 ? ORANGE : "#FF6B6B"
-                  }}>
-                    {mediaFinal >= 7 ? "Aprovado" : mediaFinal >= 5 ? "Recuperação" : "Reprovado"}
-                  </p>
-                </div>
-              )}
-            </div>
+            <MinhaMediaFinal
+              studentToken={studentSessionToken}
+              teacherToken={modoConferencia ? teacherToken : null}
+              memberId={memberId}
+            />
 
             {/* Nota Jigsaw */}
             {memberId && (
@@ -869,6 +779,13 @@ if (!studentSessionToken && !isEnrolled && !modoConferencia) {
               <FlaskConical size={20} className="sm:hidden" style={{ color: ORANGE }} />
               <FlaskConical size={24} className="hidden sm:block" style={{ color: ORANGE }} />
               <h2 className="text-xl sm:text-2xl font-bold text-white">Casos Clínicos — Liga de Pontos Corridos</h2>
+            </div>
+            <div className="mb-5 max-w-lg">
+              <NotaCasosClinicos
+                studentToken={studentSessionToken}
+                teacherToken={modoConferencia ? teacherToken : null}
+                memberId={memberId}
+              />
             </div>
             {!classId ? (
               <p className="text-sm" style={{ color: "rgba(255,255,255,0.4)" }}>Não foi possível identificar sua turma.</p>

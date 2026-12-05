@@ -713,22 +713,37 @@ export const correcaoProvaRouter = router({
    * só depois da liberação pelo professor.
    */
   getMeuResultado: publicProcedure
-    .input(z.object({ sessionToken: z.string(), provaType: PROVA }))
+    .input(z.object({
+      sessionToken: z.string(),
+      provaType: PROVA,
+      teacherToken: z.string().optional(),
+      memberId: z.number().optional(),
+    }))
     .query(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new Error("Database not available");
-      const conta = await getStudentAccountBySessionToken(input.sessionToken);
-      if (!conta?.memberId) throw new TRPCError({ code: "FORBIDDEN", message: "Faça login como aluno" });
 
-      const membro = await db.select().from(members).where(eq(members.id, conta.memberId)).limit(1);
+      // Aluno vê o próprio resultado; professor/super admin vê o de um aluno
+      // escolhido, sem depender da liberação.
+      let alvoId: number | null = null;
+      let ehProfessorConsultando = false;
+      const conta = await getStudentAccountBySessionToken(input.sessionToken);
+      if (conta?.memberId) alvoId = conta.memberId;
+      if (alvoId === null && input.teacherToken && input.memberId) {
+        const prof = await getTeacherAccountBySessionToken(input.teacherToken);
+        if (prof) { alvoId = input.memberId; ehProfessorConsultando = true; }
+      }
+      if (alvoId === null) throw new TRPCError({ code: "FORBIDDEN", message: "Faça login como aluno" });
+
+      const membro = await db.select().from(members).where(eq(members.id, alvoId)).limit(1);
       const classId = membro[0]?.classId;
       if (!classId) return { liberado: false as const };
 
       const liberado = (await getSetting(chaveLiberacao(classId, input.provaType))) === "1";
-      if (!liberado) return { liberado: false as const };
+      if (!liberado && !ehProfessorConsultando) return { liberado: false as const };
 
       const g = await db.select().from(examStudentGrades)
-        .where(and(eq(examStudentGrades.memberId, conta.memberId), eq(examStudentGrades.provaType, input.provaType)))
+        .where(and(eq(examStudentGrades.memberId, alvoId), eq(examStudentGrades.provaType, input.provaType)))
         .limit(1);
       if (!g.length) return { liberado: true as const, fezProva: false as const };
 
@@ -744,7 +759,7 @@ export const correcaoProvaRouter = router({
       const rawP = await rawPareceres();
       const [lp] = await rawP.execute(
         "SELECT texto FROM `examPareceres` WHERE classId = ? AND provaType = ? AND memberId = ? AND visivelAluno = 1 LIMIT 1",
-        [classId, input.provaType, conta.memberId]
+        [classId, input.provaType, alvoId]
       );
       const parecer: string | null = (lp as any[])[0]?.texto ?? null;
 

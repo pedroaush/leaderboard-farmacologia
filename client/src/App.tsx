@@ -79,6 +79,7 @@ import { useStudentAuth } from "./pages/StudentLogin";
 import CorrecaoCartao from "@/pages/CorrecaoCartao";
 import MinhasProvas from "@/pages/MinhasProvas";
 import PainelProva from "@/pages/PainelProva";
+import NotasFinais from "@/pages/NotasFinais";
 
 function LiveQuizStudentWrapper() {
   const { student, sessionToken, isLoading } = useStudentAuth();
@@ -114,6 +115,7 @@ function Router() {
       <Route path={"/admin/professor"} component={Admin} />
       <Route path={"/professor/questoes"} component={QuestionsManager} />
       <Route path={"/professor/resultados"} component={ResultsDashboard} />
+      <Route path={"/professor/notas-finais"} component={NotasFinais} />
       <Route path={"/jogo/:classId"} component={GamePortal} />
       <Route path={"/game/avatar-select"} component={GameAvatarSelect} />
       <Route path="/game/hub" component={GameHub} />

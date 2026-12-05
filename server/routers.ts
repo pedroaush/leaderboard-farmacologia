@@ -35,6 +35,7 @@ import { seminarioPosterRouter } from "./routers/seminarioPoster";
 import { casosClinicosRouter } from "./routers/casosClinicos";
 import { simulacoesClinicasRouter } from "./routers/simulacoesClinicas";
 import { correcaoProvaRouter } from "./routers/correcaoProva";
+import { notaFinalRouter } from "./routers/notaFinal";
 import { notificacoesRouter } from "./routers/notificacoes";
 import { avisarMaterialNovo } from "./push";
 import { materiaisGrandesRouter } from "./routers/materiaisGrandes";
@@ -150,6 +151,7 @@ export const appRouter = router({
   seminarioPoster: seminarioPosterRouter,
   casosClinicos: casosClinicosRouter,
   correcaoProva: correcaoProvaRouter,
+  notaFinal: notaFinalRouter,
   notificacoes: notificacoesRouter,
   materiaisGrandes: materiaisGrandesRouter,
   qrcode: qrcodeRouter,

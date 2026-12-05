@@ -1894,6 +1894,8 @@ submitExpertChecklist: publicProcedure
       sessionToken: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Lançamento manual da Fase 3 desativado: a nota de Casos Clínicos é calculada pela classificação da liga (casosClinicos.notaPorColocacao)." });
+
       try {
         const db = await getDb();
         if (!db) throw new Error("Database not available");
@@ -1944,6 +1946,8 @@ submitExpertChecklist: publicProcedure
       sessionToken: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Lançamento manual da Fase 3 desativado: a nota de Casos Clínicos é calculada pela classificação da liga (casosClinicos.notaPorColocacao)." });
+
       try {
         const db = await getDb();
         if (!db) throw new Error("Database not available");

@@ -9,12 +9,22 @@ import { Loader2, CheckCircle2, XCircle, Lock, MinusCircle, MessageSquareText } 
 const ORANGE = "#F7941D";
 const CARD_BG = "#0D1B2A";
 
-export default function MeuResultadoProva({ token }: { token: string | null }) {
+export default function MeuResultadoProva({ token, teacherToken, memberId }: {
+  token: string | null;
+  teacherToken?: string | null;
+  memberId?: number | null;
+}) {
   const [prova, setProva] = useState<"P1" | "P2">("P1");
   const [soErros, setSoErros] = useState(false);
+  const comoProfessor = !token && !!teacherToken && !!memberId;
   const r = trpc.correcaoProva.getMeuResultado.useQuery(
-    { sessionToken: token || "", provaType: prova },
-    { enabled: !!token, retry: false }
+    {
+      sessionToken: token || "",
+      provaType: prova,
+      teacherToken: comoProfessor ? (teacherToken as string) : undefined,
+      memberId: comoProfessor ? (memberId as number) : undefined,
+    },
+    { enabled: !!token || comoProfessor, retry: false }
   );
 
   return (
@@ -28,7 +38,7 @@ export default function MeuResultadoProva({ token }: { token: string | null }) {
         ))}
       </div>
 
-      {!token ? (
+      {!token && !comoProfessor ? (
         <Caixa><p className="text-white/60 text-sm">Entre com a sua conta de aluno para ver o resultado.</p></Caixa>
       ) : r.isLoading ? (
         <div className="flex justify-center py-8"><Loader2 className="animate-spin" style={{ color: ORANGE }} /></div>
