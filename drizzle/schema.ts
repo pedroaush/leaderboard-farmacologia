@@ -798,6 +798,12 @@ export const jigsawScores = mysqlTable("jigsawScores", {
   fase1PF: decimal("fase1PF", { precision: 5, scale: 2 }).default("0"),   // Fase 1 normalizada (0-2 pts)
   fase2PF: decimal("fase2PF", { precision: 5, scale: 2 }).default("0"),   // Fase 2 normalizada (0-5 pts)
   fase3PF: decimal("fase3PF", { precision: 5, scale: 2 }).default("0"),   // Fase 3 Casos Clínicos (0-3 pts)
+  // Ajuste individual sobre a nota de grupo do pôster — desconto ou bônus.
+  // Sobrevive aos recálculos: fase1PF = notaDoPôsterDoGrupo + ajusteFase1.
+  ajusteFase1: decimal("ajusteFase1", { precision: 5, scale: 2 }).default("0"),
+  ajusteFase1Motivo: varchar("ajusteFase1Motivo", { length: 255 }),
+  ajusteFase1Por: varchar("ajusteFase1Por", { length: 120 }),
+  ajusteFase1Em: timestamp("ajusteFase1Em"),
   totalJigsawPF: decimal("totalJigsawPF", { precision: 6, scale: 2 }).default("0"), // Total PF Jigsaw (0-10 pts)
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

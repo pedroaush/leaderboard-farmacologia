@@ -831,9 +831,9 @@ export default function GradesSpreadsheet({ teacherToken }: { teacherToken: stri
                     </td>
                     {/* Casos Clínicos — nota única (campo jigsaw_fase3, calculado
                         automaticamente pelo campeonato; editável manualmente se preciso) */}
-                    <EditableCell {...cellProps} field="jigsaw_fase3" value={notaCasosClinicos} onSaved={onSaved} />
+                    <EditableCell {...cellProps} field="jigsaw_fase3" value={notaCasosClinicos} onSaved={onSaved} disabled />
                     {/* Seminário F1 — pôster */}
-                    <EditableCell {...cellProps} field="jigsaw_fase1" value={g("jigsaw_fase1")} onSaved={onSaved} />
+                    <EditableCell {...cellProps} field="jigsaw_fase1" value={g("jigsaw_fase1")} onSaved={onSaved} disabled />
                     {/* Seminário F2 — quiz */}
                     <EditableCell {...cellProps} field="jigsaw_fase2" value={g("jigsaw_fase2")} onSaved={onSaved} />
                     {/* Seminário Total = (F1 + F2) / 2 — calculado, não editável */}

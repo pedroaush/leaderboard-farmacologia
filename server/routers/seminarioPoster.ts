@@ -463,6 +463,49 @@ export const seminarioPosterRouter = router({
       }));
     }),
 
+  /**
+   * PROFESSOR: registra desconto ou bônus individual sobre a nota de grupo
+   * do pôster. Guardado como delta, não como valor absoluto: se a nota do
+   * grupo mudar depois, o ajuste continua valendo o que o professor quis.
+   */
+  setAjusteFase1: publicProcedure
+    .input(z.object({
+      sessionToken: z.string(),
+      memberId: z.number(),
+      classId: z.number(),
+      ajuste: z.number().min(-10).max(10),
+      motivo: z.string().max(255).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database not available");
+      const teacher = await getTeacherAccountBySessionToken(input.sessionToken);
+      if (!teacher) throw new TRPCError({ code: "FORBIDDEN", message: "Somente o professor." });
+      const quem = teacher.displayName || teacher.email;
+
+      const dados = {
+        ajusteFase1: String(input.ajuste.toFixed(2)),
+        ajusteFase1Motivo: input.motivo ?? null,
+        ajusteFase1Por: quem,
+        ajusteFase1Em: new Date(),
+      };
+      const existe = await db.select().from(jigsawScores)
+        .where(eq(jigsawScores.memberId, input.memberId)).limit(1);
+      if (existe.length > 0) {
+        await db.update(jigsawScores).set(dados)
+          .where(eq(jigsawScores.memberId, input.memberId));
+      } else {
+        await db.insert(jigsawScores).values({
+          classId: input.classId, memberId: input.memberId,
+          totalPresentationScore: "0", totalParticipationScore: "0", totalPeerRating: "0",
+          fase1PF: "0", fase2PF: "0", fase3PF: "0", totalJigsawPF: "0", ...dados,
+        });
+      }
+
+      const nota = await recalcularNotaSeminario(db, input.memberId, input.classId);
+      return { success: true, ...nota };
+    }),
+
   getNotaSeminario: publicProcedure
     .input(z.object({ studentSessionToken: z.string(), classId: z.number() }))
     .query(async ({ input }) => {
@@ -474,7 +517,9 @@ export const seminarioPosterRouter = router({
       if (quem.modo === "conferencia") {
         return { notaPosterGrupo: 0, notaIndividual: 0, totalRespondidas: 0, totalPossivel: 0, acertos: 0, notaSeminario: 0, conferencia: true };
       }
-      const nota = await recalcularNotaSeminario(db, quem.memberId, input.classId);
+      // Consulta não grava: o recálculo persistido acontece nos gatilhos que
+      // de fato mudam a nota, não quando o aluno abre a página.
+      const nota = await recalcularNotaSeminario(db, quem.memberId, input.classId, { persistir: false });
       return { ...nota, conferencia: false };
     }),
 });
@@ -488,7 +533,11 @@ export const seminarioPosterRouter = router({
  * responder) × 10. Pergunta liberada e não respondida conta como erro.
  * As perguntas do próprio grupo não entram na conta.
  */
-async function recalcularNotaSeminario(db: any, memberId: number, classId: number) {
+async function recalcularNotaSeminario(
+  db: any, memberId: number, classId: number,
+  opcoes: { persistir?: boolean } = {}
+) {
+  const persistir = opcoes.persistir !== false;
   const meuGrupo = await db.select().from(jigsawHomeMembers).where(eq(jigsawHomeMembers.memberId, memberId)).limit(1);
   const meuGroupId: number | null = meuGrupo[0]?.homeGroupId ?? null;
   let notaPosterGrupo = 0;
@@ -496,6 +545,11 @@ async function recalcularNotaSeminario(db: any, memberId: number, classId: numbe
     const apresentacao = await db.select().from(seminarioApresentacoes).where(eq(seminarioApresentacoes.groupId, meuGroupId)).limit(1);
     notaPosterGrupo = apresentacao.length > 0 ? Number(apresentacao[0].notaPoster) : 0;
   }
+
+  // Ajuste individual do professor sobre a nota de grupo (desconto ou bônus).
+  const linhaAtual = await db.select().from(jigsawScores).where(eq(jigsawScores.memberId, memberId)).limit(1);
+  const ajuste = linhaAtual.length > 0 ? Number(linhaAtual[0].ajusteFase1 ?? 0) || 0 : 0;
+  const fase1Efetiva = Math.max(0, Math.min(10, notaPosterGrupo + ajuste));
 
   const agora = new Date();
   const questoesDaTurma = await db.select().from(jigsawIntegrationQuestions)
@@ -513,27 +567,33 @@ async function recalcularNotaSeminario(db: any, memberId: number, classId: numbe
   const totalRespondidas = minhasRespostas.length;
   const acertos = minhasRespostas.filter((r: any) => r.isCorrect === 1).length;
   const notaIndividual = totalPossivel > 0 ? Math.min(10, (acertos / totalPossivel) * 10) : 0;
-  const notaSeminario = Math.round(((notaPosterGrupo * PESO_NOTA_GRUPO) + (notaIndividual * PESO_NOTA_INDIVIDUAL)) * 10) / 10;
+  const notaSeminario = Math.round(((fase1Efetiva * PESO_NOTA_GRUPO) + (notaIndividual * PESO_NOTA_INDIVIDUAL)) * 10) / 10;
 
-  // fase1PF = nota do pôster do grupo (0-10); fase2PF = desempenho individual
-  // no quiz (0-10); totalJigsawPF = nota final de Seminário (50/50).
+  // fase1PF = pôster do grupo já com o ajuste individual aplicado (0-10);
+  // fase2PF = desempenho individual no quiz (0-10);
+  // totalJigsawPF = nota final de Seminário (50/50).
   // fase3PF NÃO é tocado aqui — é a nota de Casos Clínicos.
   const campos = {
-    fase1PF: String(notaPosterGrupo.toFixed(2)),
+    fase1PF: String(fase1Efetiva.toFixed(2)),
     fase2PF: String(notaIndividual.toFixed(2)),
     totalJigsawPF: String(notaSeminario.toFixed(2)),
   };
-  const existing = await db.select().from(jigsawScores).where(eq(jigsawScores.memberId, memberId)).limit(1);
-  if (existing.length > 0) {
-    await db.update(jigsawScores).set(campos).where(eq(jigsawScores.memberId, memberId));
-  } else {
-    await db.insert(jigsawScores).values({
-      classId, memberId, totalPresentationScore: "0", totalParticipationScore: "0", totalPeerRating: "0",
-      fase3PF: "0", ...campos,
-    });
+  if (persistir) {
+    if (linhaAtual.length > 0) {
+      await db.update(jigsawScores).set(campos).where(eq(jigsawScores.memberId, memberId));
+    } else {
+      await db.insert(jigsawScores).values({
+        classId, memberId, totalPresentationScore: "0", totalParticipationScore: "0", totalPeerRating: "0",
+        fase3PF: "0", ajusteFase1: "0", ...campos,
+      });
+    }
   }
 
-  return { notaPosterGrupo, notaIndividual: Math.round(notaIndividual * 10) / 10, totalRespondidas, totalPossivel, acertos, notaSeminario };
+  return {
+    notaPosterGrupo, ajuste, fase1Efetiva,
+    notaIndividual: Math.round(notaIndividual * 10) / 10,
+    totalRespondidas, totalPossivel, acertos, notaSeminario,
+  };
 }
 
 /**

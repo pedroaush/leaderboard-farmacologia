@@ -1020,6 +1020,15 @@ if (!SUPER_ADMIN_SECRET) {
 
         // Jigsaw → jigsawScores
         if (input.field.startsWith("jigsaw_")) {
+          const DERIVADAS_BLOQUEADAS = ["jigsaw_fase1", "jigsaw_fase3", "jigsaw_total"];
+          if (DERIVADAS_BLOQUEADAS.includes(input.field)) {
+            throw new Error(
+              "Esta coluna é calculada e seria sobrescrita no próximo recálculo. " +
+              "Seminário Fase 1 vem da avaliação do pôster do grupo — para mudar um aluno, " +
+              "use o ajuste individual. Casos Clínicos vem da classificação da liga. " +
+              "Seminário Total é a média de Fase 1 e Fase 2."
+            );
+          }
           const colMap: Record<string, string> = {
             jigsaw_fase1: "fase1PF", jigsaw_fase2: "fase2PF",
             jigsaw_fase3: "fase3PF", jigsaw_total: "totalJigsawPF"
@@ -1130,6 +1139,15 @@ if (!SUPER_ADMIN_SECRET) {
           }
 
           if (input.field.startsWith("jigsaw_")) {
+            const DERIVADAS_BLOQUEADAS = ["jigsaw_fase1", "jigsaw_fase3", "jigsaw_total"];
+            if (DERIVADAS_BLOQUEADAS.includes(input.field)) {
+              throw new Error(
+                "Esta coluna é calculada e seria sobrescrita no próximo recálculo. " +
+                "Seminário Fase 1 vem da avaliação do pôster do grupo — para mudar um aluno, " +
+                "use o ajuste individual. Casos Clínicos vem da classificação da liga. " +
+                "Seminário Total é a média de Fase 1 e Fase 2."
+              );
+            }
             const colMap: Record<string, string> = {
               jigsaw_fase1: "fase1PF", jigsaw_fase2: "fase2PF",
               jigsaw_fase3: "fase3PF", jigsaw_total: "totalJigsawPF"
