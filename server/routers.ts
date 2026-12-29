@@ -205,16 +205,25 @@ export const appRouter = router({
         return { success: true, password: correctPassword } as const;
       }),
 
-    // Register new teacher account (first access)
+    // SOMENTE SUPER ADMIN cria conta de professor.
+    // Antes esta rota era aberta e aceitava @edu.unirio.br, que é o domínio
+    // dos alunos: qualquer aluno podia virar professor e alcançar todas as
+    // turmas, porque exigirProfessor() não distingue turma.
     register: publicProcedure
       .input(z.object({
-        email: z.string().email("Email inválido").refine(email => email.toLowerCase().endsWith("@unirio.br") || email.toLowerCase().endsWith("@edu.unirio.br"), {
-          message: "Email deve ser institucional (@unirio.br ou @edu.unirio.br)"
+        sessionToken: z.string(),
+        email: z.string().email("Email inválido").refine(email => email.toLowerCase().endsWith("@unirio.br"), {
+          message: "Conta de professor exige e-mail @unirio.br. O domínio @edu.unirio.br é de aluno."
         }),
         name: z.string().min(3, "Nome deve ter pelo menos 3 caracteres").max(200, "Nome muito longo"),
         password: z.string().min(8, "Senha deve ter no mínimo 8 caracteres").max(255, "Senha muito longa"),
       }))
       .mutation(async ({ input }) => {
+        const quemPede = await db.getTeacherAccountBySessionToken(input.sessionToken);
+        if (!quemPede || quemPede.role !== "super_admin") {
+          return { success: false, message: "Somente o super admin cadastra professores." } as const;
+        }
+
         // Check if email already exists
         const existing = await db.getTeacherAccountByEmail(input.email);
         if (existing) {

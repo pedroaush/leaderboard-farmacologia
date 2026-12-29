@@ -58,6 +58,8 @@ export default function ProfessorSignup() {
 
     try {
       const result = await signupMutation.mutateAsync({
+        // Cadastro de professor é restrito ao super admin logado.
+        sessionToken: localStorage.getItem("teacherSessionToken") || "",
         name,
         email: email.toLowerCase(),
         password,
