@@ -43,7 +43,7 @@ export default function CorrecaoCartao() {
   const [versao, setVersao] = useState<string | null>(null);
   const [respostas, setRespostas] = useState<(Letra | null)[]>([]);
   const [busca, setBusca] = useState("");
-  const [resultado, setResultado] = useState<null | { nota: number; acertos: number; total: number; aluno: string }>(null);
+  const [resultado, setResultado] = useState<null | { nota: number | null; acertos: number | null; total: number; aluno: string }>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [lendo, setLendo] = useState(false);
 
@@ -180,7 +180,7 @@ export default function CorrecaoCartao() {
             )}
             {contexto.data?.lancamento && (
               <p className="text-xs mt-2" style={{ color: ORANGE }}>
-                Este cartão já foi corrigido (nota {contexto.data.lancamento.nota.toFixed(1)}). Salvar de novo substitui a nota.
+                Este cartão já foi corrigido{contexto.data.lancamento.nota !== null && contexto.data.lancamento.nota !== undefined ? ` (nota ${contexto.data.lancamento.nota.toFixed(1)})` : ""}. Salvar de novo substitui a nota.
               </p>
             )}
           </div>
@@ -229,7 +229,9 @@ export default function CorrecaoCartao() {
                   <div className="rounded-lg p-3 mb-2 flex items-center gap-2" style={{ backgroundColor: "rgba(16,185,129,0.12)", border: "1px solid rgba(16,185,129,0.35)" }}>
                     <CheckCircle size={18} className="text-emerald-400 shrink-0" />
                     <p className="text-sm text-white">
-                      <b>{resultado.aluno}</b>: nota <b>{resultado.nota.toFixed(1)}</b> ({resultado.acertos}/{resultado.total}) lançada na planilha.
+                      <b>{resultado.aluno}</b>: {resultado.nota !== null && resultado.acertos !== null
+                        ? <>nota <b>{resultado.nota.toFixed(1)}</b> ({resultado.acertos}/{resultado.total}) lançada na planilha.</>
+                        : <>cartão lançado na planilha. A nota aparece para o professor.</>}
                     </p>
                   </div>
                 )}

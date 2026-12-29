@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { eq, and } from "drizzle-orm";
 import { gerarParecerComIA, dadosDoJogo, iaConfigurada } from "../parecerIA";
 import { getDb, getRawDb, getTeacherAccountBySessionToken, getStudentAccountBySessionToken, getSetting, upsertSetting } from "../db";
-import { examGabaritos, examStudentGrades, members, studentAccounts } from "../../drizzle/schema";
+import { examGabaritos, examStudentGrades, members, studentAccounts, classes } from "../../drizzle/schema";
 
 /**
  * ============================================================================
@@ -42,24 +42,44 @@ const mapaItem = z.object({
 });
 type MapaItem = z.infer<typeof mapaItem>;
 
+/** Confere se o professor responde por esta turma. Super admin passa em todas. */
+async function professorDaTurma(db: any, teacher: any, classId: number): Promise<boolean> {
+  if (teacher.role === "super_admin") return true;
+  const turma = await db.select().from(classes).where(eq(classes.id, classId)).limit(1);
+  return turma.length > 0 && turma[0].teacherAccountId === teacher.id;
+}
+
 async function autenticar(db: any, sessionToken: string, classId: number): Promise<{ id: number; name: string; tipo: "professor" | "monitor" }> {
   const teacher = await getTeacherAccountBySessionToken(sessionToken);
-  if (teacher) return { id: teacher.id, name: teacher.name, tipo: "professor" };
+  if (teacher) {
+    if (!(await professorDaTurma(db, teacher, classId))) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Você não é o responsável por esta turma." });
+    }
+    return { id: teacher.id, name: teacher.name, tipo: "professor" };
+  }
 
   const rows = await db.select().from(studentAccounts)
     .where(and(eq(studentAccounts.sessionToken, sessionToken), eq(studentAccounts.accountType, "monitor"), eq(studentAccounts.isActive, 1)))
     .limit(1);
   const monitor = rows[0];
   if (!monitor) throw new TRPCError({ code: "FORBIDDEN", message: "Faça login como professor ou monitor para corrigir cartões." });
-  if (monitor.assignedClassId && monitor.assignedClassId !== classId) {
+  // Monitor sem turma atribuída não alcança turma nenhuma. Antes, nulo passava em todas.
+  if (!monitor.assignedClassId || monitor.assignedClassId !== classId) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Você só pode corrigir cartões da sua turma." });
   }
   return { id: monitor.id, name: `${monitor.displayName || monitor.email} (monitor)`, tipo: "monitor" };
 }
 
-async function exigirProfessor(sessionToken: string) {
+async function exigirProfessor(sessionToken: string, classId?: number) {
   const teacher = await getTeacherAccountBySessionToken(sessionToken);
   if (!teacher) throw new TRPCError({ code: "FORBIDDEN", message: "Somente o professor pode fazer isso." });
+  if (classId !== undefined) {
+    const db = await getDb();
+    if (!db) throw new Error("Database not available");
+    if (!(await professorDaTurma(db, teacher, classId))) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Você não é o responsável por esta turma." });
+    }
+  }
   return teacher;
 }
 
@@ -282,7 +302,7 @@ export const correcaoProvaRouter = router({
     .mutation(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new Error("Database not available");
-      const teacher = await exigirProfessor(input.sessionToken);
+      const teacher = await exigirProfessor(input.sessionToken, input.classId);
 
       const versoes = Object.keys(input.gabaritos);
       const tamanhos = new Set(versoes.map(v => input.gabaritos[v].length));
@@ -336,13 +356,18 @@ export const correcaoProvaRouter = router({
         .map((m: any) => ({ id: m.id, nome: limparNome(m.name) }))
         .sort((a: any, b: any) => a.nome.localeCompare(b.nome));
 
-      let lancamento: null | { versao: string; respostas: (string | null)[]; nota: number; acertos: number } = null;
+      let lancamento: null | { versao: string; respostas: (string | null)[]; nota: number | null; acertos: number | null } = null;
       if (input.memberId) {
         const g = await db.select().from(examStudentGrades)
           .where(and(eq(examStudentGrades.memberId, input.memberId), eq(examStudentGrades.provaType, input.provaType)))
           .limit(1);
         if (g.length) {
-          lancamento = { versao: g[0].examVersion || "A", respostas: JSON.parse(g[0].answers || "[]"), nota: Number(g[0].score), acertos: g[0].correctCount };
+          lancamento = {
+            versao: g[0].examVersion || "A",
+            respostas: JSON.parse(g[0].answers || "[]"),
+            nota: quem.tipo === "monitor" ? null : Number(g[0].score),
+            acertos: quem.tipo === "monitor" ? null : g[0].correctCount,
+          };
         }
       }
 
@@ -393,6 +418,9 @@ export const correcaoProvaRouter = router({
         answers: JSON.stringify(input.respostas),
         score: nota.toFixed(2),
         correctCount: acertos,
+        lancadoPor: quem.name,
+        lancadoPorTipo: quem.tipo,
+        lancadoEm: new Date(),
       };
       const existe = await db.select().from(examStudentGrades)
         .where(and(eq(examStudentGrades.memberId, input.memberId), eq(examStudentGrades.provaType, input.provaType)))
@@ -400,7 +428,15 @@ export const correcaoProvaRouter = router({
       if (existe.length) await db.update(examStudentGrades).set(dados).where(eq(examStudentGrades.id, existe[0].id));
       else await db.insert(examStudentGrades).values({ memberId: input.memberId, provaType: input.provaType, ...dados });
 
-      return { success: true, aluno: dados.memberName, acertos, total: gabarito.length, nota, corrigidoPor: quem.name, jaExistia: existe.length > 0 };
+      // O monitor não recebe acertos nem nota: com esse retorno dava para
+      // descobrir o gabarito por tentativa e erro, em cerca de 30 envios.
+      const ehMonitor = quem.tipo === "monitor";
+      return {
+        success: true, aluno: dados.memberName, total: gabarito.length,
+        acertos: ehMonitor ? null : acertos,
+        nota: ehMonitor ? null : nota,
+        corrigidoPor: quem.name, jaExistia: existe.length > 0,
+      };
     }),
 
   /** PROFESSOR: recorrige todos os cartões já lançados com os gabaritos atuais. */
@@ -409,7 +445,7 @@ export const correcaoProvaRouter = router({
     .mutation(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new Error("Database not available");
-      await exigirProfessor(input.sessionToken);
+      await exigirProfessor(input.sessionToken, input.classId);
       const recorrigidos = await recorrigirTurma(db, input.classId, input.provaType);
       return { success: true, recorrigidos };
     }),
@@ -423,7 +459,7 @@ export const correcaoProvaRouter = router({
     .mutation(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new Error("Database not available");
-      await exigirProfessor(input.sessionToken);
+      await exigirProfessor(input.sessionToken, input.classId);
 
       const gabs = await carregarGabaritos(db, input.classId, input.provaType);
       if (!gabs.length) throw new TRPCError({ code: "BAD_REQUEST", message: "Nenhum gabarito cadastrado" });
@@ -465,7 +501,7 @@ export const correcaoProvaRouter = router({
     .query(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new Error("Database not available");
-      await exigirProfessor(input.sessionToken);
+      await exigirProfessor(input.sessionToken, input.classId);
 
       const gabs = await carregarGabaritos(db, input.classId, input.provaType);
       const gabPorVersao = new Map<string, any>(gabs.map((g: any) => [g.versao, g]));
@@ -580,7 +616,7 @@ export const correcaoProvaRouter = router({
     .query(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new Error("Database not available");
-      await exigirProfessor(input.sessionToken);
+      await exigirProfessor(input.sessionToken, input.classId);
       const gabs = await carregarGabaritos(db, input.classId, input.provaType);
       const comentarios = await lerComentarios(input.classId, input.provaType);
       const versoes = gabs
@@ -607,7 +643,7 @@ export const correcaoProvaRouter = router({
       comentarios: z.record(z.string().regex(/^([A-J]:)?\d{1,3}$/), z.string().max(5000)),
     }))
     .mutation(async ({ input }) => {
-      await exigirProfessor(input.sessionToken);
+      await exigirProfessor(input.sessionToken, input.classId);
       const raw = await rawComentarios();
       let gravados = 0, apagados = 0;
       for (const [chave, texto] of Object.entries(input.comentarios)) {
@@ -632,7 +668,7 @@ export const correcaoProvaRouter = router({
   getRelatorio: publicProcedure
     .input(z.object({ sessionToken: z.string(), classId: z.number(), provaType: PROVA }))
     .query(async ({ input }) => {
-      await exigirProfessor(input.sessionToken);
+      await exigirProfessor(input.sessionToken, input.classId);
       return montarRelatorio(input);
     }),
 
@@ -646,7 +682,7 @@ export const correcaoProvaRouter = router({
   gerarParecerIA: publicProcedure
     .input(z.object({ sessionToken: z.string(), classId: z.number(), provaType: PROVA, memberId: z.number() }))
     .mutation(async ({ input }) => {
-      await exigirProfessor(input.sessionToken);
+      await exigirProfessor(input.sessionToken, input.classId);
       const rel: any = await montarRelatorio(input);
       const a = rel.alunos.find((x: any) => x.memberId === input.memberId);
       if (!a) throw new TRPCError({ code: "NOT_FOUND", message: "Aluno sem cartão corrigido nesta prova." });
@@ -685,7 +721,7 @@ export const correcaoProvaRouter = router({
   salvarParecer: publicProcedure
     .input(z.object({ sessionToken: z.string(), classId: z.number(), provaType: PROVA, memberId: z.number(), texto: z.string().max(10000), visivelAluno: z.boolean() }))
     .mutation(async ({ input }) => {
-      const prof = await exigirProfessor(input.sessionToken);
+      const prof = await exigirProfessor(input.sessionToken, input.classId);
       const raw = await rawPareceres();
       if (!input.texto.trim()) {
         await raw.execute("DELETE FROM `examPareceres` WHERE classId = ? AND provaType = ? AND memberId = ?", [input.classId, input.provaType, input.memberId]);
@@ -703,7 +739,7 @@ export const correcaoProvaRouter = router({
   liberarResultado: publicProcedure
     .input(z.object({ sessionToken: z.string(), classId: z.number(), provaType: PROVA, liberar: z.boolean() }))
     .mutation(async ({ input }) => {
-      await exigirProfessor(input.sessionToken);
+      await exigirProfessor(input.sessionToken, input.classId);
       await upsertSetting(chaveLiberacao(input.classId, input.provaType), input.liberar ? "1" : "0");
       return { success: true, liberado: input.liberar };
     }),

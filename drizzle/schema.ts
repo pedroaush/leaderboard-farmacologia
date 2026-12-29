@@ -1832,6 +1832,10 @@ export const examStudentGrades = mysqlTable("examStudentGrades", {
   answers: text("answers").notNull(), // JSON: ["A","B",null,...] 25 respostas
   score: decimal("score", { precision: 5, scale: 2 }).notNull().default("0"),
   correctCount: int("correctCount").notNull().default(0),
+  // Autoria do lançamento: quem gravou esta nota e quando.
+  lancadoPor: varchar("lancadoPor", { length: 160 }),
+  lancadoPorTipo: varchar("lancadoPorTipo", { length: 20 }),
+  lancadoEm: timestamp("lancadoEm"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => ({

@@ -992,9 +992,14 @@ if (!SUPER_ADMIN_SECRET) {
           const existing = await dbConn.select().from(esgTable)
             .where(andOp(eqOp(esgTable.classId, input.classId), eqOp(esgTable.memberId, input.memberId), eqOp(esgTable.provaType, provaType)))
             .limit(1);
+          const autoria = {
+            lancadoPor: teacherName,
+            lancadoPorTipo: teacher.role === "super_admin" ? "super_admin" : "professor",
+            lancadoEm: new Date(),
+          };
           if (existing.length > 0) {
             await dbConn.update(esgTable)
-              .set({ score: String(input.value ?? 0), updatedAt: new Date() })
+              .set({ score: String(input.value ?? 0), updatedAt: new Date(), ...autoria })
               .where(eqOp(esgTable.id, existing[0].id));
           } else {
             await dbConn.insert(esgTable).values({
@@ -1007,6 +1012,7 @@ if (!SUPER_ADMIN_SECRET) {
               totalQuestions: 25,
               correctAnswers: 0,
               answers: "[]",
+              ...autoria,
             });
           }
           return { success: true };
@@ -1119,13 +1125,15 @@ if (!SUPER_ADMIN_SECRET) {
               .limit(1);
             if (existing.length > 0) {
               await dbConn.update(esgTable)
-                .set({ score: String(input.value ?? 0), updatedAt: new Date() })
+                .set({ score: String(input.value ?? 0), updatedAt: new Date(),
+                       lancadoPor: teacherName, lancadoPorTipo: "professor", lancadoEm: new Date() })
                 .where(eqOp(esgTable.id, existing[0].id));
             } else {
               await dbConn.insert(esgTable).values({
                 classId: input.classId, memberId, memberName, provaType,
                 score: String(input.value ?? 0), examVersion: "A",
                 totalQuestions: 25, correctAnswers: 0, answers: "[]",
+                lancadoPor: teacherName, lancadoPorTipo: "professor", lancadoEm: new Date(),
               });
             }
             atualizados++;
