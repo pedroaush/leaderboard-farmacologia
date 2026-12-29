@@ -245,24 +245,9 @@ export const appRouter = router({
         const sessionToken = crypto.randomBytes(32).toString("hex");
         await db.updateTeacherSessionToken(teacherId, sessionToken);
 
-        // Auto-link professor to their classes
-        const autoLinkMap: { [key: string]: number } = {
-          "monique": 6,
-          "beatriz": 7,
-        };
-        
-        for (const [keyword, classId] of Object.entries(autoLinkMap)) {
-          if (input.name.toLowerCase().includes(keyword)) {
-            try {
-              await db.updateClass(classId, {
-                teacherAccountId: teacherId,
-                teacherName: input.name,
-              });
-            } catch (err) {
-              console.warn(`[Auto-link] Failed to link class ${classId}:`, err);
-            }
-          }
-        }
+        // O vínculo professor–turma é feito explicitamente em classes.teacherAccountId.
+        // O mapeamento por pedaço do nome que existia aqui ligava "beatriz" à turma 7,
+        // que é de outro professor, e qualquer homônimo herdaria a turma errada.
 
         // Notify owner
         sendNotificationAsync(
